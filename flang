@@ -1,0 +1,230 @@
+--[[
+    DBLACK | AntiBang
+    واجهة بسيطة مع وظائف كاملة
+--]]
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
+
+-- منع النسخ المتعددة
+if getgenv().AntiBangRunning then
+    return
+end
+
+getgenv().AntiBangRunning = true
+
+-- متغيرات النظام
+local player = Players.LocalPlayer
+local AntiFlingEnabled = true
+local NoFallEnabled = false
+local currentCharacter = player.Character
+local lastPositions = setmetatable({}, {__mode = "k"})
+local overlapParams = OverlapParams.new()
+overlapParams.FilterType = Enum.RaycastFilterType.Exclude
+
+-- إعداد الشخصية
+local function setupCharacter(char)
+    if not char then return end
+    currentCharacter = char
+    overlapParams.FilterDescendantsInstances = {char}
+    lastPositions = setmetatable({}, {__mode = "k"})
+end
+
+-- الإعداد الأولي
+if currentCharacter then
+    setupCharacter(currentCharacter)
+end
+
+player.CharacterAdded:Connect(function(char)
+    setupCharacter(char)
+end)
+
+-- حلقة حماية الفلينج
+RunService.Heartbeat:Connect(function()
+    if not AntiFlingEnabled then return end
+    
+    local char = player.Character
+    if not char or not char.Parent then return end
+    
+    overlapParams.FilterDescendantsInstances = {char}
+    
+    local cf, size = char:GetBoundingBox()
+    local regionSize = size + Vector3.new(20, 20, 20)
+    
+    local ok, parts = pcall(function()
+        return workspace:GetPartBoundsInBox(cf, regionSize, overlapParams)
+    end)
+    
+    if not ok or not parts then return end
+    
+    for _, part in ipairs(parts) do
+        if part and part:IsA("BasePart") then
+            pcall(function() part.AssemblyLinearVelocity = Vector3.zero end)
+            pcall(function() part.AssemblyAngularVelocity = Vector3.zero end)
+            pcall(function() part.Velocity = Vector3.zero end)
+            pcall(function() part.RotVelocity = Vector3.zero end)
+            
+            local lastPos = lastPositions[part]
+            if lastPos and (part.Position - lastPos).Magnitude > 1 then
+                pcall(function() part.CanCollide = false end)
+            end
+            
+            lastPositions[part] = part.Position
+        end
+    end
+end)
+
+-- نظام إزالة ضرر السقوط
+local noFallLoopRunning = false
+local function startNoFallSystem()
+    if noFallLoopRunning then return end
+    noFallLoopRunning = true
+    
+    spawn(function()
+        while NoFallEnabled do
+            RunService.Heartbeat:Wait()
+            
+            local char = player.Character
+            if not char or not char.Parent then continue end
+            
+            local root = char:FindFirstChild("HumanoidRootPart")
+            if not root then continue end
+            
+            local currentVelocity = root.Velocity
+            
+            if currentVelocity.Y < -50 then
+                pcall(function()
+                    root.Velocity = Vector3.new(
+                        currentVelocity.X,
+                        -20,
+                        currentVelocity.Z
+                    )
+                end)
+            end
+        end
+        noFallLoopRunning = false
+    end)
+end
+
+-- إنشاء الواجهة البسيطة
+local playerGui = player:WaitForChild("PlayerGui")
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "DBLACK_AntiBang"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = playerGui
+
+-- الإطار الرئيسي
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 200, 0, 120)
+mainFrame.Position = UDim2.new(0.8, 0, 0.1, 0)
+mainFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+mainFrame.BackgroundTransparency = 0.2
+mainFrame.BorderSizePixel = 1
+mainFrame.BorderColor3 = Color3.fromRGB(100, 100, 100)
+mainFrame.Active = true
+mainFrame.Draggable = true
+mainFrame.Parent = screenGui
+
+-- العنوان
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 30)
+title.Position = UDim2.new(0, 0, 0, 0)
+title.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+title.Text = "DBLACK AntiBang"
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.Font = Enum.Font.SourceSansBold
+title.TextSize = 16
+title.Parent = mainFrame
+
+-- زر Anti-Fling
+local flingBtn = Instance.new("TextButton")
+flingBtn.Size = UDim2.new(0.9, 0, 0, 30)
+flingBtn.Position = UDim2.new(0.05, 0, 0.3, 0)
+flingBtn.BackgroundColor3 = Color3.fromRGB(0, 150, 0)
+flingBtn.Text = "Anti-Fling: ON"
+flingBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+flingBtn.Font = Enum.Font.SourceSansBold
+flingBtn.TextSize = 14
+flingBtn.Parent = mainFrame
+
+-- زر No-Fall
+local fallBtn = Instance.new("TextButton")
+fallBtn.Size = UDim2.new(0.9, 0, 0, 30)
+fallBtn.Position = UDim2.new(0.05, 0, 0.6, 0)
+fallBtn.BackgroundColor3 = Color3.fromRGB(150, 0, 0)
+fallBtn.Text = "No-Fall: OFF"
+fallBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+fallBtn.Font = Enum.Font.SourceSansBold
+fallBtn.TextSize = 14
+fallBtn.Parent = mainFrame
+
+-- زر الإغلاق
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.new(0, 20, 0, 20)
+closeBtn.Position = UDim2.new(1, -25, 0, 5)
+closeBtn.BackgroundColor3 = Color3.fromRGB(200, 0, 0)
+closeBtn.Text = "X"
+closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+closeBtn.Font = Enum.Font.SourceSansBold
+closeBtn.TextSize = 12
+closeBtn.Parent = mainFrame
+
+-- التحكم في الأزرار
+flingBtn.MouseButton1Click:Connect(function()
+    AntiFlingEnabled = not AntiFlingEnabled
+    if AntiFlingEnabled then
+        flingBtn.BackgroundColor3 = Color3.fromRGB(0, 150, 0)
+        flingBtn.Text = "Anti-Fling: ON"
+        StarterGui:SetCore("SendNotification", {
+            Title = "AntiBang",
+            Text = "Anti-Fling Enabled",
+            Duration = 2
+        })
+    else
+        flingBtn.BackgroundColor3 = Color3.fromRGB(150, 0, 0)
+        flingBtn.Text = "Anti-Fling: OFF"
+        StarterGui:SetCore("SendNotification", {
+            Title = "AntiBang",
+            Text = "Anti-Fling Disabled",
+            Duration = 2
+        })
+    end
+end)
+
+fallBtn.MouseButton1Click:Connect(function()
+    NoFallEnabled = not NoFallEnabled
+    if NoFallEnabled then
+        fallBtn.BackgroundColor3 = Color3.fromRGB(0, 150, 0)
+        fallBtn.Text = "No-Fall: ON"
+        startNoFallSystem()
+        StarterGui:SetCore("SendNotification", {
+            Title = "AntiBang",
+            Text = "No-Fall Enabled",
+            Duration = 2
+        })
+    else
+        fallBtn.BackgroundColor3 = Color3.fromRGB(150, 0, 0)
+        fallBtn.Text = "No-Fall: OFF"
+        StarterGui:SetCore("SendNotification", {
+            Title = "AntiBang",
+            Text = "No-Fall Disabled",
+            Duration = 2
+        })
+    end
+end)
+
+closeBtn.MouseButton1Click:Connect(function()
+    screenGui:Destroy()
+    getgenv().AntiBangRunning = false
+end)
+
+-- إشعار البدء
+StarterGui:SetCore("SendNotification", {
+    Title = "DBLACK AntiBang",
+    Text = "Protection Active",
+    Duration = 3
+})
+
+print("[DBLACK AntiBang] Loaded Successfully")
